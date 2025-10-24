@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Rooftop Parkour Chaos</title>
+<style>
+body, html {margin:0;padding:0;overflow:hidden;background:linear-gradient(to top, #87ceeb, #ffffff);}
+.sky {position:absolute;top:0;left:0;width:100vw;height:100vh;overflow:hidden;}
+.skyscraper {position:absolute;width:80px;background:#555;bottom:0;}
+.rooftop {position:absolute;width:100%;height:10px;background:#333;}
+.player,.rainbow-horse,.computer,.tree,.ball{position:absolute;display:flex;align-items:center;justify-content:center;text-align:center;font-weight:bold;border-radius:50%;transition:transform 0.1s;}
+.player{width:60px;height:60px;color:#000;}
+.rainbow-horse{width:60px;height:50px;background:linear-gradient(90deg, red, orange, yellow, green, blue, indigo, violet);border-radius:15px;}
+.computer{width:40px;height:40px;background:silver;}
+.tree{width:30px;height:50px;background:green;}
+.ball{width:30px;height:30px;background:white;box-shadow:0 0 10px #fff;}
+.goal-rooftop {background:gold !important;box-shadow:0 0 20px yellow;}
+.firework {
+  position:absolute;
+  border-radius:50%;
+  width:5px;
+  height:5px;
+  opacity:0.9;
+}
+</style>
+</head>
+<body>
+<div class="sky" id="sky"></div>
+<script>
+const sky = document.getElementById('sky');
+
+// Skyscrapers
+const skyscrapers = [];
+for(let i=0;i<10;i++){
+  const h = Math.random()*300+200;
+  const s = document.createElement('div');
+  s.className = 'skyscraper';
+  s.style.height = h+'px';
+  s.style.left = i*120+'px';
+  sky.appendChild(s);
+
+  const roof = document.createElement('div');
+  roof.className = 'rooftop';
+  roof.style.bottom = h+'px';
+  s.appendChild(roof);
+
+  skyscrapers.push({el:s,height:h,left:i*120,width:80});
+}
+
+// Choose golden rooftop
+const goalSkyscraper = skyscrapers[Math.floor(Math.random()*skyscrapers.length)];
+goalSkyscraper.el.querySelector('.rooftop').classList.add('goal-rooftop');
+
+// Rainbow horses galloping
+const horses = [];
+for(let i=0;i<3;i++){
+  const h = document.createElement('div');
+  h.className='rainbow-horse';
+  h.style.left=Math.random()*window.innerWidth+'px';
+  h.style.bottom=Math.random()*100+50+'px';
+  sky.appendChild(h);
+  horses.push({el:h,x:parseFloat(h.style.left),y:parseFloat(h.style.bottom),dx:Math.random()*2+1,step:0});
+}
+function animateHorses(){
+  horses.forEach(h=>{
+    h.x += h.dx;
+    if(h.x>window.innerWidth) h.x= -50;
+    h.step += 0.2;
+    const bob = Math.sin(h.step)*5;
+    const scaleX = 1+0.1*Math.sin(h.step*2);
+    const scaleY = 1+0.05*Math.cos(h.step*2);
+    h.el.style.left = h.x+'px';
+    h.el.style.bottom = (h.y + bob)+'px';
+    h.el.style.transform = `scale(${scaleX},${scaleY})`;
+    checkGoal(h.el,h.x,h.y+bob);
+  });
+  requestAnimationFrame(animateHorses);
+}
+animateHorses();
+
+// Fireworks
+function triggerFireworks(x,y){
+  for(let i=0;i<30;i++){
+    const fw = document.createElement('div');
+    fw.className='firework';
+    fw.style.left = x+'px';
+    fw.style.bottom = y+'px';
+    fw.style.background = `hsl(${Math.random()*360},100%,50%)`;
+    sky.appendChild(fw);
+    let angle = Math.random()*2*Math.PI;
+    let speed = Math.random()*4+2;
+    let vx = Math.cos(angle)*speed;
+    let vy = Math.sin(angle)*speed;
+    let life = 60;
+    function animate(){
+      if(life--<=0){fw.remove();return;}
+      x+=vx; y+=vy; vy-=0.05;
+      fw.style.left=x+'px';
+      fw.style.bottom=y+'px';
+      requestAnimationFrame(animate);
+    }
+    animate();
+  }
+}
+
+// Players with physics
+const playerNames = ['Ronaldo','Messi','Mbappé','Einstein'];
+const colors = ['yellow','cyan','red','white'];
+const players = playerNames.map((name,i)=>{
+  const p = document.createElement('div');
+  p.className='player';
+  p.style.background=colors[i];
+  p.innerText=name;
+  p.style.left = (100+i*100)+'px';
+  p.style.bottom = '400px';
+  sky.appendChild(p);
+  return {el:p,x:100+i*100,y:400,vx:0,vy:0,onGround:false};
+});
+
+let keys = {};
+document.addEventListener('keydown',e=>keys[e.key]=true);
+document.addEventListener('keyup',e=>keys[e.key]=false);
+
+// Physics loop
+function updatePlayers(){
+  players.forEach(p=>{
+    // Controls
+    if(keys['ArrowRight']) p.vx=3;
+    else if(keys['ArrowLeft']) p.vx=-3;
+    else p.vx=0;
+    if(keys[' '] && p.onGround){ p.vy=10; p.onGround=false; }
+
+    // Gravity
+    p.vy -=0.5;
+
+    // Update positions
+    p.x += p.vx;
+    p.y += p.vy;
+
+    // Collision with skyscraper rooftops
+    p.onGround=false;
+    skyscrapers.forEach(sk=>{
+      if(p.x>sk.left && p.x<sk.left+sk.width && p.y<=sk.height+70 && p.y>=sk.height+50 && p.vy<=0){
+        p.y=sk.height+70;
+        p.vy=0;
+        p.onGround=true;
+        if(sk===goalSkyscraper){ triggerFireworks(p.x,p.y+30); }
+      }
+    });
+
+    // Respawn if fall
+    if(p.y<0){ p.x=100; p.y=400; p.vy=0; }
+
+    // Apply styles
+    p.el.style.left=p.x+'px';
+    p.el.style.bottom=p.y+'px';
+  });
+  requestAnimationFrame(updatePlayers);
+}
+updatePlayers();
+
+// Goal check for horses too
+function checkGoal(el,x,y){
+  const rect = goalSkyscraper.el.getBoundingClientRect();
+  if(x>rect.left && x<rect.right && window.innerHeight-y < rect.height+30){
+    triggerFireworks(x,y+50);
+  }
+}
+</script>
+</body>
+</html>

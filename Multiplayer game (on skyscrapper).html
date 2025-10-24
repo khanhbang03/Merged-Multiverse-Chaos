@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Skyscraper Rainbow Chaos</title>
+<style>
+body, html {margin:0;padding:0;overflow:hidden;font-family:Arial,sans-serif;background:linear-gradient(to top, #87ceeb, #ffffff);}
+.sky {position:absolute;top:0;left:0;width:100vw;height:100vh;overflow:hidden;}
+.skyscraper {position:absolute;width:80px;background:#555;bottom:0;}
+.rooftop {position:absolute;width:100%;height:10px;background:#333;}
+.player,.rainbow-horse,.computer,.tree,.ball{position:absolute;display:flex;align-items:center;justify-content:center;text-align:center;font-weight:bold;border-radius:50%;transition:transform 0.1s,left 0.05s,bottom 0.05s;}
+.player{width:60px;height:60px;color:#000;}
+.rainbow-horse{width:50px;height:50px;background:linear-gradient(45deg, red, orange, yellow, green, blue, indigo, violet);}
+.computer{width:40px;height:40px;background:silver;}
+.tree{width:30px;height:50px;background:green;}
+.ball{width:30px;height:30px;background:white;box-shadow:0 0 10px #fff;}
+</style>
+</head>
+<body>
+<div class="sky" id="sky"></div>
+<script>
+// Sky container
+const sky = document.getElementById('sky');
+
+// Create skyscrapers
+const skyscrapers = [];
+for(let i=0;i<10;i++){
+  const h = Math.random()*300+200;
+  const s = document.createElement('div');
+  s.className = 'skyscraper';
+  s.style.height = h+'px';
+  s.style.left = i*100+'px';
+  sky.appendChild(s);
+
+  const roof = document.createElement('div');
+  roof.className = 'rooftop';
+  roof.style.bottom = h+'px';
+  s.appendChild(roof);
+
+  skyscrapers.push({el:s,height:h,left:i*100});
+}
+
+// Trees on rooftops
+for(let i=0;i<15;i++){
+  const t = document.createElement('div');
+  t.className='tree';
+  const sk = skyscrapers[Math.floor(Math.random()*skyscrapers.length)];
+  t.style.left = sk.left + Math.random()*60+'px';
+  t.style.bottom = sk.height+'px';
+  sky.appendChild(t);
+}
+
+// Computers on rooftops
+const computers = [];
+for(let i=0;i<10;i++){
+  const c = document.createElement('div');
+  c.className='computer';
+  const sk = skyscrapers[Math.floor(Math.random()*skyscrapers.length)];
+  c.style.left = sk.left + Math.random()*60+'px';
+  c.style.bottom = sk.height+'px';
+  sky.appendChild(c);
+  computers.push(c);
+}
+
+// Rainbow horses
+const horses = [];
+for(let i=0;i<5;i++){
+  const h = document.createElement('div');
+  h.className='rainbow-horse';
+  h.style.left=Math.random()*window.innerWidth+'px';
+  h.style.bottom=Math.random()*100+50+'px';
+  sky.appendChild(h);
+  horses.push({el:h,x:parseFloat(h.style.left),dx:Math.random()*2+1});
+}
+
+// Balls
+const balls = [];
+for(let i=0;i<5;i++){
+  const b = document.createElement('div');
+  b.className='ball';
+  b.style.left = Math.random()*window.innerWidth+'px';
+  b.style.bottom = Math.random()*200+'px';
+  sky.appendChild(b);
+  balls.push({el:b,x:parseFloat(b.style.left),y:parseFloat(b.style.bottom),dx:(Math.random()*4-2),dy:(Math.random()*4-2)});
+}
+
+// Players
+const playerNames = ['Ronaldo','Messi','Mbappé','Einstein','Tsveka','Tú Ngọc','Tú Khanh','Cao San Lin'];
+const colors = ['yellow','cyan','red','white','#ff99ff','#66ff66','#66ccff','#ff6600'];
+const players = playerNames.map((name,i)=>{
+  const p = document.createElement('div');
+  p.className='player';
+  p.style.background=colors[i];
+  p.innerText=name;
+  p.style.left = Math.random()*window.innerWidth+'px';
+  p.style.bottom = '300px';
+  sky.appendChild(p);
+  return {el:p,x:parseFloat(p.style.left),y:300};
+});
+
+// Animate horses
+function animateHorses(){
+  horses.forEach(h=>{
+    h.x += h.dx;
+    if(h.x>window.innerWidth) h.x= -50;
+    h.el.style.left = h.x+'px';
+  });
+  requestAnimationFrame(animateHorses);
+}
+animateHorses();
+
+// Animate balls
+function animateBalls(){
+  balls.forEach(b=>{
+    b.x += b.dx; b.y += b.dy;
+    if(b.x<0||b.x>window.innerWidth-30) b.dx*=-1;
+    if(b.y<0||b.y>window.innerHeight-30) b.dy*=-1;
+    b.el.style.left = b.x+'px';
+    b.el.style.bottom = b.y+'px';
+  });
+  requestAnimationFrame(animateBalls);
+}
+animateBalls();
+
+// Keyboard controls for players
+document.addEventListener('keydown',e=>{
+  players.forEach(p=>{
+    if(e.key==='ArrowRight') { p.x+=5; p.el.style.left=p.x+'px'; }
+    if(e.key==='ArrowLeft') { p.x-=5; p.el.style.left=p.x+'px'; }
+    if(e.key==='ArrowUp') { p.y+=5; p.el.style.bottom=p.y+'px'; }
+    if(e.key==='ArrowDown') { p.y-=5; p.el.style.bottom=p.y+'px'; }
+  });
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,545 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Rooftop Horses & Fireworks — Standalone</title>
+<style>
+  :root{
+    --skyA:#7fd1ff;
+    --skyB:#ffeefd;
+    --glass:#cfe8ff;
+    --gold:#ffdd57;
+    --ui-bg: rgba(255,255,255,0.95);
+  }
+  html,body{height:100%;margin:0;font-family:Inter,system-ui,Arial;background:linear-gradient(to top,var(--skyA),var(--skyB));color:#111;overflow:hidden}
+  #game{position:relative;width:100vw;height:100vh;overflow:hidden}
+  /* skyline container */
+  .skyscraper{position:absolute;bottom:0;width:110px;background:linear-gradient(#2b2b2b,#151515);box-shadow:0 10px 30px rgba(0,0,0,0.3);border-radius:6px 6px 0 0}
+  .roof{position:absolute;left:0;width:100%;height:18px;background:#2a2a2a;border-top:3px solid rgba(255,255,255,0.04)}
+  .roof.goal{background:linear-gradient(90deg,#ffefc0,#ffd24d);box-shadow:0 0 20px rgba(255,200,20,0.7)}
+  /* horse sprite-ish */
+  .horse{
+    position:absolute; width:68px; height:44px; border-radius:10px;
+    display:flex; align-items:center; justify-content:center; color:#111; font-weight:700;
+    box-shadow:0 8px 18px rgba(0,0,0,0.25);
+    overflow:hidden;
+    transform-origin:center bottom;
+  }
+  .horse .body{ width:100%; height:100%; background:linear-gradient(90deg, #ff4d4d,#ff914d,#ffd24d,#7bff7b,#4dd0ff,#8e7bff,#ff4dd2); border-radius:10px; }
+  /* players (simple avatars) */
+  .player{
+    position:absolute; width:66px; height:66px; border-radius:12px; display:flex;align-items:center;justify-content:center;
+    font-weight:700; box-shadow:0 8px 20px rgba(0,0,0,0.2); color:#111;
+  }
+  .player.ronaldo{ background:linear-gradient(#fffa9a,#ffd24d) }
+  .player.messi{ background:linear-gradient(#9fffe0,#2fe8c5) }
+  .player.mbappe{ background:linear-gradient(#ff9a9a,#ff6b6b) }
+  .player.einstein{ background:linear-gradient(#ffffff,#e6e6e6) }
+  /* trees & banana trees */
+  .tree{position:absolute;width:36px;height:58px;border-radius:8px;background:linear-gradient(#2ecc71,#1a7a3a);box-shadow:0 8px 16px rgba(0,0,0,0.12)}
+  .banana-tree{position:absolute;width:38px;height:68px;border-radius:10px;background:linear-gradient(#aaff66,#66bb33);box-shadow:0 8px 18px rgba(0,0,0,0.12)}
+  .banana{position:absolute;width:20px;height:12px;border-radius:8px;background:linear-gradient(#fff36b,#ffd54d);transform:rotate(-20deg);box-shadow:0 6px 14px rgba(0,0,0,0.12)}
+  /* church */
+  .church{position:absolute;width:140px;height:120px;border-radius:10px;background:linear-gradient(#ffffff,#eaeaea);box-shadow:0 12px 30px rgba(0,0,0,0.2);display:flex;align-items:center;justify-content:center;font-weight:800;color:#222}
+  .church .cross{position:absolute;top:10px;left:50%;transform:translateX(-50%);font-size:20px}
+  /* pewdiepie */
+  .pew{position:absolute;width:78px;height:78px;border-radius:14px;background:linear-gradient(#f1c9ff,#e09aff);display:flex;align-items:center;justify-content:center;font-weight:800;box-shadow:0 8px 20px rgba(0,0,0,0.24)}
+  /* UI */
+  #hud{position:absolute;left:14px;top:14px;z-index:50;display:flex;gap:12px;align-items:center}
+  .card{background:var(--ui-bg);padding:8px 12px;border-radius:10px;font-weight:700;box-shadow:0 8px 20px rgba(0,0,0,0.09)}
+  #help{position:absolute;right:14px;top:14px;background:var(--ui-bg);padding:8px;border-radius:10px;font-weight:600;box-shadow:0 8px 20px rgba(0,0,0,0.06)}
+  /* fireworks particle */
+  .particle{position:absolute;border-radius:50%;pointer-events:none}
+  /* confetti */
+  .confetti{position:absolute;width:8px;height:12px;transform-origin:center}
+  /* small responsive */
+  @media (max-width:760px){ .church{width:110px;height:90px} .skyscraper{width:78px} }
+</style>
+</head>
+<body>
+<div id="game">
+  <div id="hud">
+    <div class="card">Score: <span id="score">0</span></div>
+    <div class="card">Money: $<span id="money">0</span></div>
+    <div class="card">Bananas: <span id="bananas">0</span></div>
+  </div>
+  <div id="help" class="card">Controls: Arrow keys = Ronaldo, WASD = Messi, IJKL = Mbappé, TFGH = Einstein. Jump keys: Space / F / O / R</div>
+</div>
+
+<script>
+/* ================
+   Setup & Globals
+   ================ */
+const game = document.getElementById('game');
+const W = () => window.innerWidth;
+const H = () => window.innerHeight;
+let score = 0, money = 0, bananas = 0;
+const scoreEl = document.getElementById('score');
+const moneyEl = document.getElementById('money');
+const bananaEl = document.getElementById('bananas');
+
+/* utilities */
+const rnd = (a,b) => a + Math.random()*(b-a);
+
+/* Resize handler (for elements that need absolute positions) */
+window.addEventListener('resize', () => {
+  // nothing to resize statically here; elements use viewport coords
+});
+
+/* ================
+   Build skyline
+   ================ */
+const skyscrapers = [];
+const columns = Math.min(12, Math.floor(W()/120));
+for(let i=0;i<columns;i++){
+  const left = 40 + i * (W()-120)/(columns-1);
+  const height = rnd(180,420);
+  const el = document.createElement('div');
+  el.className = 'skyscraper';
+  el.style.left = (left - 55) + 'px';
+  el.style.height = height + 'px';
+  el.style.width = '110px';
+  game.appendChild(el);
+  // roof band
+  const roof = document.createElement('div');
+  roof.className = 'roof';
+  el.appendChild(roof);
+  skyscrapers.push({el, left, height});
+}
+
+/* pick goal rooftop (gold) */
+const goalIndex = Math.floor(Math.random()*skyscrapers.length);
+const goalSk = skyscrapers[goalIndex];
+goalSk.el.querySelector('.roof').classList.add('goal');
+
+/* ================
+   Place trees, banana trees, computers, church, pewdiepie
+   ================ */
+const trees = [];
+const bananaTrees = [];
+const computers = [];
+
+for(let i=0;i<skyscrapers.length;i++){
+  const sk = skyscrapers[i];
+  if(Math.random() > 0.35){
+    const t = document.createElement('div'); t.className='tree';
+    const x = sk.left - 55 + 8 + Math.random()*90;
+    t.style.left = x + 'px'; t.style.bottom = (sk.height + 6) + 'px';
+    game.appendChild(t); trees.push(t);
+  }
+  if(Math.random() > 0.6){
+    const bt = document.createElement('div'); bt.className='banana-tree';
+    const x = sk.left - 55 + 8 + Math.random()*90;
+    bt.style.left = x + 'px'; bt.style.bottom = (sk.height + 6) + 'px';
+    game.appendChild(bt); bananaTrees.push({el:bt, x, skIndex:i});
+  }
+  if(Math.random() > 0.55){
+    const c = document.createElement('div'); c.className='computer';
+    const x = sk.left - 55 + 10 + Math.random()*70;
+    c.style.left = x + 'px'; c.style.bottom = (sk.height + 12) + 'px';
+    c.title = "Collect to earn a small bonus";
+    game.appendChild(c);
+    computers.push({el:c, x, skIndex:i, collected:false});
+  }
+}
+
+/* Church element (special) */
+const church = document.createElement('div'); church.className = 'church';
+const churchLeft = skyscrapers[Math.floor(Math.random()*skyscrapers.length)].left - 55 + 10;
+church.style.left = churchLeft + 'px';
+church.style.bottom = '40px';
+church.innerHTML = '<div class="cross">✚</div>CHURCH';
+game.appendChild(church);
+
+/* PewDiePie NPC */
+const pew = document.createElement('div'); pew.className = 'pew'; pew.innerText = 'PewDiePie';
+const pewLeft = skyscrapers[Math.floor(Math.random()*skyscrapers.length)].left - 55 + 10;
+pew.style.left = pewLeft + 'px'; pew.style.bottom = '48px';
+game.appendChild(pew);
+
+/* ================
+   Players (multiplayer controls)
+   ================ */
+const players = [];
+const playerConfigs = [
+  {id:'ronaldo', color:'#ffea69', x:120, y:450, keys:{left:'ArrowLeft', right:'ArrowRight', jump:' '}},
+  {id:'messi',   color:'#9fffe0', x:220, y:450, keys:{left:'a', right:'d', jump:'f', up:'w'}},
+  {id:'mbappe',  color:'#ff9a9a', x:320, y:450, keys:{left:'j', right:'l', jump:'o', up:'i'}},
+  {id:'einstein',color:'#ffffff', x:420, y:450, keys:{left:'t', right:'g', jump:'r', up:'f'}}
+];
+
+for(const cfg of playerConfigs){
+  const el = document.createElement('div'); el.className='player ' + cfg.id;
+  el.style.background = cfg.color; el.innerText = cfg.id.replace(/ronaldo|messi|mbappe|einstein/i, m => (m[0].toUpperCase()+m.slice(1)));
+  el.style.left = cfg.x + 'px'; el.style.bottom = cfg.y + 'px';
+  game.appendChild(el);
+  players.push({
+    id: cfg.id,
+    el,
+    x: cfg.x,
+    y: cfg.y,
+    vx: 0, vy: 0,
+    speed: 3,
+    jumpPower: 11,
+    onGround: false,
+    keys: cfg.keys,
+    goals: 0
+  });
+}
+
+/* ================
+   Horses (gallop animation)
+   ================ */
+const horses = [];
+for(let i=0;i<5;i++){
+  const el = document.createElement('div'); el.className='horse';
+  const body = document.createElement('div'); body.className='body';
+  el.appendChild(body);
+  const x = rnd(20, W()-120);
+  const y = rnd(60, 240);
+  el.style.left = x + 'px'; el.style.bottom = y + 'px';
+  game.appendChild(el);
+  horses.push({el, x, y, dx: rnd(0.6, 2.2), step: rnd(0, Math.PI*2)});
+}
+
+/* ================
+   Sounds (placeholder loops)
+   ================ */
+const audio = {
+  ambient: new Audio('https://www.soundhelix.com/examples/mp3/SoundHelix-Song-1.mp3'),
+  fireworks: new Audio('https://www.soundhelix.com/examples/mp3/SoundHelix-Song-3.mp3'),
+  collect: new Audio('https://www.soundhelix.com/examples/mp3/SoundHelix-Song-4.mp3'),
+  pew: new Audio('https://www.soundhelix.com/examples/mp3/SoundHelix-Song-2.mp3')
+};
+audio.ambient.loop = true; audio.ambient.volume = 0.12;
+audio.ambient.play().catch(()=>{/* autoplay blocked until interaction */});
+
+/* unlock audio on interaction */
+window.addEventListener('pointerdown', () => {
+  audio.ambient.play().catch(()=>{});
+}, {once:true});
+
+/* ================
+   Particles: fireworks & confetti
+   ================ */
+function spawnFireworks(cx, cy, count=40){
+  for(let i=0;i<count;i++){
+    const p = document.createElement('div'); p.className='particle';
+    const size = 4 + Math.random()*8;
+    p.style.width = size+'px'; p.style.height = size+'px';
+    p.style.left = cx + 'px'; p.style.bottom = cy + 'px';
+    const hue = Math.floor(Math.random()*360);
+    p.style.background = `hsl(${hue}, 100%, 60%)`;
+    p.style.boxShadow = `0 0 ${6 + Math.random()*8}px rgba(255,255,255,0.6)`;
+    game.appendChild(p);
+    const angle = Math.random()*Math.PI*2;
+    let vx = Math.cos(angle) * (2 + Math.random()*4);
+    let vy = Math.sin(angle) * (2 + Math.random()*4);
+    let life = 60 + Math.random()*40;
+    (function animate(){
+      if(life-- <= 0){ p.remove(); return; }
+      vx *= 0.99; vy -= 0.08; // gravity decay
+      const curLeft = parseFloat(p.style.left) + vx;
+      const curBottom = parseFloat(p.style.bottom) + vy;
+      p.style.left = curLeft + 'px'; p.style.bottom = curBottom + 'px';
+      p.style.opacity = Math.max(0, life/90);
+      requestAnimationFrame(animate);
+    })();
+  }
+  audio.fireworks.currentTime = 0; audio.fireworks.volume = 0.25; audio.fireworks.play().catch(()=>{});
+}
+
+/* confetti on top */
+function spawnConfetti(cx, cy, count=40){
+  for(let i=0;i<count;i++){
+    const c = document.createElement('div'); c.className='confetti';
+    c.style.left = cx + 'px'; c.style.bottom = cy + 'px';
+    c.style.background = `hsl(${Math.random()*360}, 80%, 55%)`;
+    c.style.transform = `rotate(${Math.random()*360}deg)`;
+    game.appendChild(c);
+    let vx = (Math.random()*6-3), vy = (3 + Math.random()*6);
+    let life = 90 + Math.random()*60;
+    (function anim(){
+      if(life-- <= 0){ c.remove(); return; }
+      vx *= 0.995; vy -= 0.06;
+      const nx = parseFloat(c.style.left) + vx;
+      const ny = parseFloat(c.style.bottom) + vy;
+      c.style.left = nx + 'px'; c.style.bottom = ny + 'px';
+      c.style.opacity = Math.max(0, life/140);
+      requestAnimationFrame(anim);
+    })();
+  }
+}
+
+/* ================
+   Banana drops
+   ================ */
+const fallingBananas = [];
+function dropBananaFromTree(tree){
+  const rect = tree.el.getBoundingClientRect();
+  const bx = rect.left + rect.width/2;
+  const by = H() - (rect.top + rect.height/2);
+  const banana = document.createElement('div'); banana.className = 'banana';
+  banana.style.left = bx + 'px'; banana.style.bottom = by + 'px';
+  game.appendChild(banana);
+  fallingBananas.push({el:banana, x:bx, y:by, vy: -1.2 + Math.random()*-1, vx: (Math.random()*2-1), life:200});
+}
+
+/* periodically drop bananas from banana trees */
+setInterval(()=> {
+  if(bananaTrees.length && Math.random() > 0.35){
+    const t = bananaTrees[Math.floor(Math.random()*bananaTrees.length)];
+    dropBananaFromTree(t);
+  }
+}, 1200);
+
+/* ================
+   Interactions: church donations & pewdiepie click
+   ================ */
+church.addEventListener('click', () => {
+  const donate = Math.floor(Math.random()*50 + 10);
+  money += donate;
+  moneyEl.innerText = money;
+  // little confetti + sound
+  spawnConfetti(parseFloat(church.style.left) + 60, parseFloat(church.style.bottom) + 60, 24);
+  audio.collect.currentTime = 0; audio.collect.volume = 0.18; audio.collect.play().catch(()=>{});
+});
+
+/* PewDiePie interaction */
+pew.addEventListener('click', () => {
+  // PewDiePie tribute: cheer + +score
+  const bonus = 40 + Math.floor(Math.random()*80);
+  score += bonus; scoreEl.innerText = score;
+  spawnConfetti(parseFloat(pew.style.left) + 36, parseFloat(pew.style.bottom) + 40, 40);
+  audio.pew.currentTime = 0; audio.pew.volume = 0.24; audio.pew.play().catch(()=>{});
+});
+
+/* Computers collect */
+computers.forEach(c=> {
+  c.el.addEventListener('click', () => {
+    if(c.collected) return;
+    c.collected = true; c.el.style.opacity = 0.45;
+    const bonus = 12 + Math.floor(Math.random()*24);
+    score += bonus; scoreEl.innerText = score;
+    spawnConfetti(c.x + 18, skyscrapers[c.skIndex].height + 110, 18);
+    audio.collect.currentTime = 0; audio.collect.play().catch(()=>{});
+  });
+});
+
+/* ================
+   Keyboard controls (multi-player) - map key->pressed boolean
+   ================ */
+const keys = {};
+window.addEventListener('keydown', (e) => keys[e.key] = true);
+window.addEventListener('keyup', (e) => keys[e.key] = false);
+
+/* ================
+   Helper: rooftop collision detection for players/horses
+   ================ */
+function getRooftopUnder(x, y){
+  // x (page coord), y (height above bottom)
+  for(const sk of skyscrapers){
+    const left = sk.left - 55;
+    const right = left + parseFloat(sk.el.style.width || 110);
+    if(x >= left && x <= right){
+      return sk;
+    }
+  }
+  return null;
+}
+
+/* ================
+   Update loop (physics + movement)
+   ================ */
+function update(){
+  // update horses (gallop)
+  for(const h of horses){
+    h.x += h.dx;
+    if(h.x > W() + 80) h.x = -100;
+    // gallop bob & frame-like scale (simulate legs)
+    h.step += 0.18 + (h.dx*0.06);
+    const bob = Math.sin(h.step*2.4) * 6;
+    const scaleX = 1 + 0.06 * Math.sin(h.step*2.6);
+    const scaleY = 1 - 0.04 * Math.cos(h.step*2.6);
+    h.el.style.left = h.x + 'px';
+    h.el.style.bottom = (h.y + bob) + 'px';
+    h.el.style.transform = `scale(${scaleX},${scaleY})`;
+    // landing on goal rooftop?
+    const roof = goalSk.el.getBoundingClientRect();
+    const hx = h.x + 34; // center
+    const hy = h.y + bob;
+    if(hx > roof.left && hx < roof.right && (H() - hy) < (goalSk.height + 30)){
+      // trigger fireworks & reward, but limit spam by small cooldown on horse object
+      if(!h.lastFire || (Date.now() - h.lastFire) > 1800){
+        spawnFireworks(hx, H() - hy + 60, 36);
+        spawnConfetti(hx, H() - hy + 60, 22);
+        score += 25; scoreEl.innerText = score;
+        h.lastFire = Date.now();
+      }
+    }
+  }
+
+  // update falling bananas
+  for(let i = fallingBananas.length - 1; i >= 0; i--){
+    const b = fallingBananas[i];
+    b.vy -= 0.06; // gravity (negative vy going down)
+    b.x += b.vx;
+    b.y += b.vy;
+    b.life--;
+    b.el.style.left = b.x + 'px';
+    b.el.style.bottom = b.y + 'px';
+    // if hits ground (y < 40), collect by anyone automatically (bonus)
+    if(b.y < 40){
+      // remove banana
+      b.el.remove(); fallingBananas.splice(i,1);
+      bananas++; bananaEl.innerText = bananas;
+      score += 3; scoreEl.innerText = score;
+    } else {
+      // check collision with players
+      for(const p of players){
+        const px = p.x + 32, py = p.y + 32;
+        const dist = Math.hypot((b.x + 10) - px, (b.y + 6) - py);
+        if(dist < 36){
+          b.el.remove(); fallingBananas.splice(i,1);
+          bananas++; bananaEl.innerText = bananas;
+          score += 6; scoreEl.innerText = score;
+          break;
+        }
+      }
+    }
+    if(b.life <= 0){ b.el.remove(); fallingBananas.splice(i,1); }
+  }
+
+  // players controls + physics
+  for(const p of players){
+    // movement mapping
+    const k = p.keys;
+    let move = 0;
+    if(keys[k.left]) move = -p.speed;
+    if(keys[k.right]) move = p.speed;
+    p.vx = move;
+    // jump detection: support both jump and optional 'up'
+    if((keys[k.jump] || (k.up && keys[k.up])) && p.onGround){
+      p.vy = p.jumpPower; p.onGround = false;
+    }
+    // gravity
+    p.vy -= 0.6;
+    // update pos
+    p.x += p.vx; p.y += p.vy;
+    // check rooftop below
+    p.onGround = false;
+    const footX = p.x + 32;
+    const sk = getRooftopUnder(footX, p.y);
+    if(sk){
+      // rooftop top Y coordinate: sk.height + roof offset (approx)
+      const roofTop = sk.height + 74; // 74 ~ roof+player half height compensation
+      if(p.y <= roofTop && p.vy <= 0){
+        p.y = roofTop; p.vy = 0; p.onGround = true;
+        // goal trigger
+        if(sk === goalSk){
+          if(!p.lastGoal || (Date.now() - p.lastGoal) > 1500){
+            p.lastGoal = Date.now();
+            p.goals = (p.goals||0) + 1;
+            spawnFireworks(p.x + 32, p.y + 40, 40);
+            spawnConfetti(p.x + 32, p.y + 40, 30);
+            score += 50; scoreEl.innerText = score;
+            money += 5; moneyEl.innerText = money;
+            // small celebratory transform
+            p.el.style.transform = 'scale(1.08) translateY(6px)';
+            setTimeout(()=>p.el.style.transform = '', 600);
+          }
+        }
+      }
+    }
+
+    // bounds & respawn if fall too far
+    if(p.x < 6) p.x = 6;
+    if(p.x > W() - 72) p.x = W() - 72;
+    if(p.y < -120){ // fell
+      p.x = Math.max(80, Math.min(W()-80, p.x));
+      p.y = rnd(350, 520);
+      p.vy = 0; p.vx = 0;
+      // small penalty for falling
+      score = Math.max(0, score - 6); scoreEl.innerText = score;
+    }
+
+    // apply to DOM
+    p.el.style.left = p.x + 'px'; p.el.style.bottom = p.y + 'px';
+  }
+
+  requestAnimationFrame(update);
+}
+
+/* initialize player positions in object */
+for(const p of players){
+  p.x = parseFloat(p.el.style.left);
+  p.y = parseFloat(p.el.style.bottom);
+  p.vx = 0; p.vy = 0; p.onGround = false; p.goals = 0;
+}
+
+/* start main loop */
+update();
+
+/* ================
+   Small helper functions
+   ================ */
+function spawnFireworks(cx, cy, count=36){ spawnFireworksCore(cx, cy, count); }
+function spawnConfetti(cx, cy, count=28){ spawnConfettiCore(cx, cy, count); }
+
+/* Core implementations (names re-used to avoid hoisting confusion) */
+function spawnFireworksCore(cx, cy, count){
+  for(let i=0;i<count;i++){
+    const el = document.createElement('div'); el.className = 'particle';
+    const size = 4 + Math.random()*8; el.style.width = size+'px'; el.style.height = size+'px';
+    el.style.left = cx + 'px'; el.style.bottom = cy + 'px';
+    const hue = Math.floor(Math.random()*360); el.style.background = `hsl(${hue},100%,60%)`;
+    el.style.boxShadow = `0 0 ${6+Math.random()*8}px rgba(255,255,255,0.6)`;
+    game.appendChild(el);
+    let angle = Math.random()*Math.PI*2;
+    let speed = 1.6 + Math.random()*4.4;
+    let vx = Math.cos(angle)*speed;
+    let vy = Math.sin(angle)*speed;
+    let life = 55 + Math.random()*40;
+    (function anim(){
+      if(life-- <= 0){ el.remove(); return; }
+      vx *= 0.995; vy -= 0.06;
+      el.style.left = (parseFloat(el.style.left) + vx) + 'px';
+      el.style.bottom = (parseFloat(el.style.bottom) + vy) + 'px';
+      el.style.opacity = Math.max(0, life / 80);
+      requestAnimationFrame(anim);
+    })();
+  }
+  audio.fireworks.currentTime = 0; audio.fireworks.volume = 0.28; audio.fireworks.play().catch(()=>{});
+}
+
+function spawnConfettiCore(cx, cy, count){
+  for(let i=0;i<count;i++){
+    const el = document.createElement('div'); el.className = 'confetti';
+    el.style.left = cx + 'px'; el.style.bottom = cy + 'px';
+    el.style.background = `hsl(${Math.random()*360},80%,55%)`;
+    el.style.width = 8 + Math.random()*8 + 'px'; el.style.height = 10 + Math.random()*8 + 'px';
+    el.style.transform = `rotate(${Math.random()*360}deg)`;
+    game.appendChild(el);
+    let vx = (Math.random()*6 - 3); let vy = (Math.random()*6 + 2);
+    let life = 60 + Math.random()*60;
+    (function anim(){
+      if(life-- <= 0){ el.remove(); return; }
+      vx *= 0.995; vy -= 0.06;
+      el.style.left = (parseFloat(el.style.left) + vx) + 'px';
+      el.style.bottom = (parseFloat(el.style.bottom) + vy) + 'px';
+      el.style.opacity = Math.max(0, life / 120);
+      requestAnimationFrame(anim);
+    })();
+  }
+}
+
+/* Developer hint: you can call spawnFireworks(x,y) from console to test */
+
+/* ================
+   Final: small UX notes
+   ================ */
+console.log('Rooftop Horses & Fireworks — ready. Click the church to donate, click PewDiePie for bonus, gather bananas by catching drops.');
+</script>
+</body>
+</html>

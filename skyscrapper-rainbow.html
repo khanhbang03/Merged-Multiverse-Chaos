@@ -1,0 +1,493 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Skyscraper Rainbow Fantasy</title>
+<style>
+  :root{
+    --sky1:#6ec1ff;
+    --sky2:#fdf6ff;
+  }
+  html,body{height:100%;margin:0;background:linear-gradient(to top,var(--sky1),var(--sky2));font-family:Inter,system-ui,Arial;overflow:hidden;color:#111}
+  #scene{position:relative;width:100vw;height:100vh;overflow:hidden}
+  /* skyscrapers */
+  .skyscraper{
+    position:absolute; bottom:0; width:90px; background:linear-gradient(#2e2e2e,#111);
+    border:2px solid rgba(255,255,255,0.06); box-shadow:0 8px 30px rgba(0,0,0,0.35);
+    display:flex; align-items:flex-end; justify-content:center;
+  }
+  .roof{position:absolute; height:18px; width:100%; bottom:100%; left:0; background:#222; border-top:3px solid rgba(255,255,255,0.04)}
+  /* rooftop elements */
+  .tree{position:absolute;width:30px;height:44px;background:linear-gradient(#2ecc71,#1a7a3a);border-radius:12px 12px 6px 6px}
+  .computer{position:absolute;width:36px;height:28px;background:linear-gradient(#d6d6d6,#9b9b9b);border-radius:6px;display:flex;align-items:center;justify-content:center;cursor:pointer;box-shadow:0 4px 10px rgba(0,0,0,0.25)}
+  .computer:hover{transform:translateY(-4px)}
+  .player{position:absolute;width:64px;height:64px;border-radius:14px;display:flex;align-items:center;justify-content:center;font-weight:700;color:#000;box-shadow:0 6px 18px rgba(0,0,0,0.25)}
+  .horse{position:absolute;width:52px;height:40px;border-radius:10px;display:flex;align-items:center;justify-content:center}
+  .ball{position:absolute;width:28px;height:28px;border-radius:50%;background:#fff;box-shadow:0 0 12px #fff}
+  /* UI */
+  #ui { position:absolute; left:16px; top:16px; z-index:120; display:flex; gap:12px; align-items:center }
+  #score { background:rgba(255,255,255,0.95); color:#111; padding:8px 12px; border-radius:8px; font-weight:700; box-shadow:0 6px 18px rgba(0,0,0,0.12) }
+  #powers { background:rgba(255,255,255,0.9); padding:6px 10px; border-radius:8px; font-size:13px; color:#111; box-shadow:0 6px 18px rgba(0,0,0,0.08) }
+  /* rainbow bridges (SVG placed later) */
+  /* rain overlay */
+  #rainCanvas{ position:absolute; left:0; top:0; width:100%; height:100%; pointer-events:none; z-index:5 }
+  /* particle canvas (trails, sparkles) */
+  #trailCanvas{ position:absolute; left:0; top:0; width:100%; height:100%; pointer-events:none; z-index:80 }
+  /* decorative rainbow in sky */
+  .big-rainbow { position:absolute; left:5%; top:8%; width:80%; height:18%; pointer-events:none; z-index:2; opacity:0.95; filter:blur(1px) }
+  /* small labels */
+  .label { font-size:11px; padding:4px 6px; background:rgba(255,255,255,0.9); border-radius:6px; color:#111; font-weight:600; box-shadow:0 4px 10px rgba(0,0,0,0.12) }
+  /* simple responsiveness */
+  @media (max-width:720px){ .skyscraper{ width:64px } .player{ width:48px;height:48px } .computer{ width:30px; height:24px } }
+</style>
+</head>
+<body>
+  <div id="scene">
+    <!-- UI -->
+    <div id="ui">
+      <div id="score">Score: <span id="scoreVal">0</span></div>
+      <div id="powers">Power: <span id="powerVal">None</span></div>
+    </div>
+
+    <!-- large decorative rainbow -->
+    <svg class="big-rainbow" viewBox="0 0 1000 200" preserveAspectRatio="none">
+      <defs>
+        <linearGradient id="rg1" x1="0" x2="1">
+          <stop offset="0%" stop-color="#ff4d4d"/><stop offset="16%" stop-color="#ff914d"/>
+          <stop offset="32%" stop-color="#ffd24d"/><stop offset="48%" stop-color="#7bff7b"/>
+          <stop offset="64%" stop-color="#4dd0ff"/><stop offset="80%" stop-color="#8e7bff"/>
+          <stop offset="100%" stop-color="#ff4dd2"/>
+        </linearGradient>
+      </defs>
+      <path d="M0 180 Q250 -80 500 180 T1000 180" fill="none" stroke="url(#rg1)" stroke-width="36" stroke-linecap="round" />
+    </svg>
+
+    <!-- canvases -->
+    <canvas id="rainCanvas"></canvas>
+    <canvas id="trailCanvas"></canvas>
+  </div>
+
+<script>
+/* -------------------------
+   Scene setup & constants
+   ------------------------- */
+const scene = document.getElementById('scene');
+const trailCanvas = document.getElementById('trailCanvas');
+const rainCanvas = document.getElementById('rainCanvas');
+const scoreVal = document.getElementById('scoreVal');
+const powerVal = document.getElementById('powerVal');
+
+// canvas sizing
+function resizeCanvases(){
+  [trailCanvas, rainCanvas].forEach(c=>{ c.width = window.innerWidth; c.height = window.innerHeight; });
+}
+resizeCanvases();
+window.addEventListener('resize', resizeCanvases);
+
+let score = 0;
+let activePower = null;
+let powerExpiry = 0;
+
+/* -------------------------
+   Create skyscrapers + roofs
+   ------------------------- */
+const skyscrapers = [];
+const nSkys = Math.min(12, Math.floor(window.innerWidth / 110));
+for(let i=0;i<nSkys;i++){
+  const left = 40 + i * (window.innerWidth - 80) / (nSkys - 1);
+  const height = 220 + Math.random()*280;
+  const el = document.createElement('div');
+  el.className = 'skyscraper';
+  el.style.height = height + 'px';
+  el.style.left = (left - 45) + 'px';
+  el.style.width = '90px';
+  el.dataset.left = left;
+  scene.appendChild(el);
+
+  // roof band (for placing items)
+  const roof = document.createElement('div');
+  roof.className = 'roof';
+  roof.style.width = '100%';
+  el.appendChild(roof);
+
+  skyscrapers.push({el, left, height});
+}
+
+/* -------------------------
+   Draw rainbow bridges (SVG lines)
+   ------------------------- */
+function createRainbowBridges(){
+  const ns = 'http://www.w3.org/2000/svg';
+  // remove prior if any
+  const old = document.querySelector('#rainbowSVG');
+  if(old) old.remove();
+  const svg = document.createElementNS(ns, 'svg');
+  svg.setAttribute('id','rainbowSVG');
+  svg.setAttribute('width','100%');
+  svg.setAttribute('height','100%');
+  svg.setAttribute('viewBox','0 0 ' + window.innerWidth + ' ' + window.innerHeight);
+  svg.style.position='absolute';
+  svg.style.left='0'; svg.style.top='0'; svg.style.zIndex=10; svg.style.pointerEvents='none';
+
+  // draw radiant bezier bridges between pairs (randomly pick some)
+  const bridges = [];
+  for(let i=0;i<Math.min(7, skyscrapers.length-1); i++){
+    const a = skyscrapers[i];
+    const b = skyscrapers[i+Math.floor(Math.random()*3)+1] || skyscrapers[i+1];
+    const path = document.createElementNS(ns, 'path');
+    const x1 = a.left, y1 = window.innerHeight - a.height - 10;
+    const x2 = b.left, y2 = window.innerHeight - b.height - 10;
+    const cx = (x1 + x2)/2, cy = Math.min(y1,y2) - (60 + Math.random()*80);
+    const d = `M ${x1} ${y1} Q ${cx} ${cy} ${x2} ${y2}`;
+    path.setAttribute('d', d);
+    path.setAttribute('stroke', 'url(#rb'+i+')');
+    path.setAttribute('stroke-width','12');
+    path.setAttribute('fill','none');
+    path.setAttribute('stroke-linecap','round');
+
+    // gradient for this bridge
+    const grad = document.createElementNS(ns, 'linearGradient');
+    grad.setAttribute('id', 'rb'+i);
+    grad.setAttribute('x1','0'); grad.setAttribute('x2','1');
+    ['#ff4d4d','#ff914d','#ffd24d','#7bff7b','#4dd0ff','#8e7bff','#ff4dd2'].forEach((c,j)=>{
+      const stop = document.createElementNS(ns, 'stop');
+      stop.setAttribute('offset', (j/(6)).toFixed(2));
+      stop.setAttribute('stop-color', c);
+      grad.appendChild(stop);
+    });
+
+    const defs = document.createElementNS(ns, 'defs');
+    defs.appendChild(grad);
+    svg.appendChild(defs);
+    svg.appendChild(path);
+    bridges.push(path);
+  }
+  scene.appendChild(svg);
+}
+createRainbowBridges();
+window.addEventListener('resize', createRainbowBridges);
+
+/* -------------------------
+   Create trees, computers, players, horses, balls
+   ------------------------- */
+const trees = [];
+const computers = [];
+const players = [];
+const horses = [];
+const balls = [];
+
+const playerNames = ['Ronaldo','Messi','Mbappé','Einstein','Tsveka','Tú Ngọc','Tú Khanh','Cao San Lin'];
+const colors = ['#ffea4d','#7fffd4','#ff6b6b','#ffffff','#ff99ff','#66ff66','#66ccff','#ff9a4d'];
+
+// place some trees & computers on random roofs
+for(let i=0;i<skyscrapers.length;i++){
+  const sk = skyscrapers[i];
+  // maybe a tree
+  if(Math.random() > 0.3){
+    const t = document.createElement('div'); t.className='tree';
+    const leftOffset = 10 + Math.random()*40;
+    t.style.left = (sk.left - 45 + leftOffset) + 'px';
+    t.style.bottom = (sk.height + 6) + 'px';
+    scene.appendChild(t);
+    trees.push(t);
+  }
+  // maybe a computer
+  if(Math.random() > 0.4){
+    const c = document.createElement('div'); c.className='computer';
+    const leftOffset = 12 + Math.random()*40;
+    c.style.left = (sk.left - 45 + leftOffset) + 'px';
+    c.style.bottom = (sk.height + 8) + 'px';
+    c.title = "Interactive computer — click me";
+    c.dataset.collected = '0';
+    scene.appendChild(c);
+    computers.push({el:c, skIndex:i});
+  }
+}
+
+/* players: place on a large rooftop area (top of some tall buildings)
+   make them movable by keyboard (multi-hero control) */
+for(let i=0;i<playerNames.length;i++){
+  const name = playerNames[i];
+  const el = document.createElement('div'); el.className='player';
+  el.style.background = colors[i];
+  el.innerText = name.split(' ')[0]; // short label
+  // place on random high buildings
+  const sk = skyscrapers[Math.floor(Math.random()*skyscrapers.length)];
+  el.style.left = (sk.left - 45 + 10 + Math.random()*40) + 'px';
+  el.style.bottom = (sk.height + 30) + 'px';
+  scene.appendChild(el);
+  players.push({el, x:parseFloat(el.style.left), y:parseFloat(el.style.bottom), speed:1 + Math.random()*1.6});
+}
+
+/* rainbow horses */
+for(let i=0;i<6;i++){
+  const el = document.createElement('div'); el.className='horse';
+  // gradient background for horse
+  el.style.background = 'linear-gradient(45deg,#ff4d4d,#ff914d,#ffd24d,#7bff7b,#4dd0ff,#8e7bff,#ff4dd2)';
+  el.style.left = (Math.random()*window.innerWidth) + 'px';
+  el.style.bottom = (60 + Math.random()*220) + 'px';
+  scene.appendChild(el);
+  horses.push({el, x:parseFloat(el.style.left), y:parseFloat(el.style.bottom), dx: 1 + Math.random()*2});
+}
+
+/* balls (bouncing fantasy objects) */
+for(let i=0;i<8;i++){
+  const el = document.createElement('div'); el.className='ball';
+  el.style.left = (40 + Math.random()*(window.innerWidth-80)) + 'px';
+  el.style.bottom = (80 + Math.random()*220) + 'px';
+  scene.appendChild(el);
+  balls.push({el, x:parseFloat(el.style.left), y:parseFloat(el.style.bottom), dx:(Math.random()*3-1.5), dy:(Math.random()*-1.5), gravity:0.25});
+}
+
+/* -------------------------
+   Soundscape (rain + chime)
+   ------------------------- */
+const audio = {
+  rain: new Audio('https://www.soundhelix.com/examples/mp3/SoundHelix-Song-1.mp3'), // placeholder loop (replace as desired)
+  chime: new Audio('https://www.soundhelix.com/examples/mp3/SoundHelix-Song-2.mp3'),
+  collect: new Audio('https://www.soundhelix.com/examples/mp3/SoundHelix-Song-3.mp3')
+};
+// loop & low volume
+audio.rain.loop = true; audio.rain.volume = 0.12; audio.rain.play().catch(()=>{ /* autoplay may be blocked until user gesture */ });
+audio.chime.volume = 0.16;
+audio.collect.volume = 0.18;
+
+/* -------------------------
+   Rain effect (canvas)
+   ------------------------- */
+const rctx = rainCanvas.getContext('2d');
+const raindrops = [];
+for(let i=0;i<160;i++){
+  raindrops.push({
+    x: Math.random()*window.innerWidth,
+    y: Math.random()*window.innerHeight,
+    l: 10 + Math.random()*20,
+    xs: -2 + Math.random()*4,
+    ys: 8 + Math.random()*8,
+    alpha: 0.25 + Math.random()*0.45
+  });
+}
+function drawRain(){
+  rctx.clearRect(0,0,rainCanvas.width, rainCanvas.height);
+  rctx.strokeStyle = 'rgba(255,255,255,0.07)';
+  rctx.lineWidth = 1;
+  rctx.lineCap = 'round';
+  for(let i=0;i<raindrops.length;i++){
+    const p = raindrops[i];
+    rctx.beginPath();
+    rctx.moveTo(p.x, p.y);
+    rctx.lineTo(p.x + p.l * p.xs * 0.02, p.y + p.l);
+    rctx.stroke();
+    p.x += p.xs;
+    p.y += p.ys;
+    if(p.x > window.innerWidth + 20 || p.x < -20 || p.y > window.innerHeight + 20){
+      p.x = Math.random()*window.innerWidth;
+      p.y = -10 - Math.random()*50;
+    }
+  }
+}
+
+/* -------------------------
+   Trail canvas for rainbow trails (particles)
+   ------------------------- */
+const tctx = trailCanvas.getContext('2d');
+const particles = []; // each has x,y,vx,vy,life,color,size
+
+function spawnTrail(x,y,color,count=6,spread=1.6){
+  for(let i=0;i<count;i++){
+    particles.push({
+      x, y,
+      vx: (Math.random()*2-1)*spread,
+      vy: (Math.random()*-1.5)+Math.random()*0.6,
+      life: 40 + Math.random()*40,
+      maxLife: 40 + Math.random()*40,
+      color,
+      size: 3 + Math.random()*4
+    });
+  }
+}
+function updateAndDrawTrails(){
+  tctx.clearRect(0,0,trailCanvas.width, trailCanvas.height);
+  for(let i=particles.length-1;i>=0;i--){
+    const p = particles[i];
+    p.x += p.vx;
+    p.y += p.vy;
+    p.vy += 0.06; // light gravity
+    p.life--;
+    const alpha = Math.max(0, p.life / p.maxLife);
+    tctx.fillStyle = `rgba(${p.color.r},${p.color.g},${p.color.b},${alpha})`;
+    tctx.beginPath();
+    tctx.arc(p.x, p.y, p.size * alpha, 0, Math.PI*2);
+    tctx.fill();
+    if(p.life <= 0) particles.splice(i,1);
+  }
+}
+
+/* helper: hex to rgb */
+function hexToRgb(hex){
+  const c = hex.replace('#','');
+  const r = parseInt(c.substring(0,2),16);
+  const g = parseInt(c.substring(2,4),16);
+  const b = parseInt(c.substring(4,6),16);
+  return {r,g,b};
+}
+
+/* -------------------------
+   Interactions: computers clickable
+   ------------------------- */
+computers.forEach(obj=>{
+  obj.el.addEventListener('click', ()=>{
+    if(obj.el.dataset.collected === '1') return;
+    obj.el.dataset.collected = '1';
+    obj.el.style.opacity = 0.45;
+    // give random power-up
+    const power = Math.random() > 0.5 ? 'Rainbow Speed' : 'Trail Boost';
+    activePower = power;
+    powerExpiry = Date.now() + 7000; // 7s
+    powerVal.innerText = power;
+    score += 25;
+    scoreVal.innerText = score;
+    audio.collect.currentTime = 0; audio.collect.play().catch(()=>{});
+    // spawn burst
+    const rect = obj.el.getBoundingClientRect();
+    spawnTrail(rect.left + rect.width/2, window.innerHeight - (rect.top + rect.height/2),
+              {r:255,g:240,b:120}, 16, 3.5);
+  });
+});
+
+/* -------------------------
+   Movement & main loop
+   ------------------------- */
+const keys = {};
+window.addEventListener('keydown', e=> keys[e.key] = true);
+window.addEventListener('keyup', e=> keys[e.key] = false);
+
+function limit(val, a, b){ return Math.max(a, Math.min(b, val)); }
+
+function loop(){
+  const now = Date.now();
+  // update rain
+  drawRain();
+
+  // update horses
+  for(let h of horses){
+    h.x += h.dx * (activePower === 'Rainbow Speed' ? 1.6 : 1);
+    if(h.x > window.innerWidth + 50) h.x = -80;
+    h.el.style.left = h.x + 'px';
+    // spawn small rainbow trail
+    const color = {r: 255, g: 140 + Math.random()*115, b: 200};
+    spawnTrail(h.x + 20, window.innerHeight - h.y - 8, color, 2, 1.6);
+  }
+
+  // players controlled together with WASD and arrows as alternate
+  // move all players slightly based on input
+  let dx = 0, dy = 0;
+  if(keys['ArrowRight'] || keys['d']) dx = 3;
+  if(keys['ArrowLeft'] || keys['a']) dx = -3;
+  if(keys['ArrowUp'] || keys['w']) dy = 3;
+  if(keys['ArrowDown'] || keys['s']) dy = -3;
+
+  for(let p of players){
+    // base speed
+    const sp = p.speed * (activePower === 'Rainbow Speed' ? 1.6 : 1);
+    p.x = p.x + dx * sp;
+    p.y = p.y + dy * sp;
+    // boundary limits
+    p.x = limit(p.x, 6, window.innerWidth - 70);
+    p.y = limit(p.y, 40, window.innerHeight - 20);
+    p.el.style.left = p.x + 'px';
+    p.el.style.bottom = p.y + 'px';
+    // spawn colorful trail
+    const rgb = hexToRgb(p.el.style.background || '#ffffff');
+    spawnTrail(p.x+30, window.innerHeight - p.y - 10, {r:rgb.r,g:rgb.g,b:rgb.b}, 1, 0.9);
+  }
+
+  // balls physics & collisions with players/horses
+  for(let b of balls){
+    b.x += b.dx; b.y += b.dy;
+    b.dy += b.gravity;
+    // bounce floor
+    if(b.y < 30){
+      b.y = 30; b.dy *= -0.6; b.dx *= 0.98;
+    }
+    // walls
+    if(b.x < 6){ b.x = 6; b.dx *= -0.9; }
+    if(b.x > window.innerWidth - 34){ b.x = window.innerWidth - 34; b.dx *= -0.9; }
+    // interactions with players: push when nearby
+    for(let p of players){
+      const px = p.x + 32, py = p.y + 32;
+      const dist = Math.hypot((b.x+14) - px, (b.y+14) - py);
+      if(dist < 54){
+        // push ball away
+        const ang = Math.atan2((b.y+14) - py, (b.x+14) - px);
+        b.dx += Math.cos(ang) * (0.6 + Math.random()*1.4) * (activePower === 'Trail Boost' ? 1.8 : 1);
+        b.dy += Math.sin(ang) * (0.6 + Math.random()*1.2);
+        // spawn explosion & small score
+        spawnTrail(b.x+14, window.innerHeight - b.y - 14, {r:255,g:220,b:120}, 8, 2.2);
+        score += 1;
+      }
+    }
+    // horses can nudge balls too
+    for(let h of horses){
+      const hx = h.x + 20, hy = h.y + 10;
+      const dist = Math.hypot((b.x+14)-hx, (b.y+14)-hy);
+      if(dist < 46){
+        b.dx += (h.dx * 0.6) + (Math.random()*0.6 - 0.3);
+        b.dy += -1.6 + (Math.random()*0.6);
+        spawnTrail(b.x+14, window.innerHeight - b.y - 14, {r:200,g:255,b:220}, 6, 1.8);
+      }
+    }
+
+    // update element position
+    b.el.style.left = b.x + 'px';
+    b.el.style.bottom = b.y + 'px';
+  }
+
+  // update particles
+  updateAndDrawTrails();
+
+  // update particle arrays a bit (decimation)
+  if(particles.length > 900) particles.splice(0, particles.length - 900);
+
+  // power expiry
+  if(activePower && now > powerExpiry){
+    activePower = null;
+    powerVal.innerText = 'None';
+  }
+
+  // update score display
+  scoreVal.innerText = score;
+
+  requestAnimationFrame(loop);
+}
+loop();
+
+/* -------------------------
+   Friendly UI & hints
+   ------------------------- */
+const help = document.createElement('div');
+help.className = 'label';
+help.style.position='absolute';
+help.style.right = '16px';
+help.style.top = '16px';
+help.innerHTML = 'Controls: Arrow keys / WASD — click computers for power-ups';
+scene.appendChild(help);
+
+/* -------------------------
+   Simple touch: start ambient after user gesture if blocked
+   ------------------------- */
+function unlockAudio(){
+  [audio.rain, audio.chime, audio.collect].forEach(a=>{
+    a.play().catch(()=>{/* ignore */});
+    a.pause();
+  });
+  // start rain ambient at low volume on first gesture
+  audio.rain.play().catch(()=>{});
+  window.removeEventListener('pointerdown', unlockAudio);
+}
+window.addEventListener('pointerdown', unlockAudio, {once:true});
+
+</script>
+</body>
+</html>

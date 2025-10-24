@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Ultimate Metro Multiverse Chaos XL</title>
+<style>
+body, html {margin:0;padding:0;overflow:hidden;font-family:Arial,sans-serif;background:#000;color:#fff;}
+.metro-scene {position:relative;width:100vw;height:100vh;overflow:hidden;background-size:cover;background-position:center;transition: background 2s;}
+.player,.ball,.ghost,.item,.pet,.demon{position:absolute;border-radius:50%;display:flex;align-items:center;justify-content:center;text-align:center;font-weight:bold;}
+.player{width:60px;height:60px;font-size:12px;color:#000;}
+.ball{width:40px;height:40px;background:#fff;box-shadow:0 0 10px #fff;transition:0.1s;}
+.ghost{width:50px;height:50px;background:rgba(255,255,255,0.2);}
+.item{width:30px;height:30px;background:orange;}
+.pet{width:20px;height:20px;background:pink;}
+.demon{width:50px;height:50px;background:red;}
+.pass{position:absolute;width:4px;height:4px;background:yellow;border-radius:50%;pointer-events:none;transition:0.05s;}
+.explosion{position:absolute;width:20px;height:20px;background:gold;border-radius:50%;opacity:0.8;pointer-events:none;transition:0.1s;}
+.scoreboard{position:absolute;top:5%;left:5%;font-size:20px;}
+.cheer{position:absolute;top:0;left:0;width:100%;height:100%;display:flex;align-items:center;justify-content:center;font-size:50px;color:yellow;opacity:0;pointer-events:none;animation:cheerAnim 1s ease;}
+@keyframes cheerAnim{0%{opacity:0;}50%{opacity:1;}100%{opacity:0;}}
+</style>
+</head>
+<body>
+<div class="metro-scene" id="scene">
+  <div class="scoreboard" id="scoreboard">Score: 0</div>
+  <div class="cheer" id="cheer">🎉 GOAL! 🎉</div>
+</div>
+<script>
+const scene=document.getElementById('scene');
+const scoreboard=document.getElementById('scoreboard');
+const cheer=document.getElementById('cheer');
+let score=0;
+
+// Backgrounds: Metro + Stadium + Market
+const backgrounds=[
+  'url(https://upload.wikimedia.org/wikipedia/commons/thumb/7/77/Sydney_Metro_station.jpg/1280px-Sydney_Metro_station.jpg)',
+  'url(https://upload.wikimedia.org/wikipedia/commons/0/0f/Hanoi_Metro.jpg)',
+  'url(https://upload.wikimedia.org/wikipedia/commons/2/2f/Tokyo_Metro.jpg)',
+  'url(https://upload.wikimedia.org/wikipedia/commons/5/50/MyDinhStadium.jpg)',
+  'url(https://upload.wikimedia.org/wikipedia/commons/6/66/MyDinhMarket.jpg)'
+];
+let bgIndex=0;
+setInterval(()=>{ bgIndex=(bgIndex+1)%backgrounds.length; scene.style.backgroundImage=backgrounds[bgIndex]; },10000);
+
+// Helper: create element
+function createEl(className,color,left,bottom,size,text){
+  const e=document.createElement('div'); e.className=className;
+  e.style.background=color; e.style.left=left+'px'; e.style.bottom=bottom+'px';
+  e.style.width=size+'px'; e.style.height=size+'px'; if(text)e.innerText=text;
+  scene.appendChild(e); return e;
+}
+
+// Heroes
+const heroes=[
+  {name:'Ronaldo',color:'yellow'},
+  {name:'Messi',color:'cyan'},
+  {name:'Mbappé',color:'red'},
+  {name:'Einstein',color:'white'},
+  {name:'Tsveka',color:'#ff99ff'},
+  {name:'Tú Ngọc',color:'#66ff66'},
+  {name:'Tú Khanh',color:'#66ccff'},
+  {name:'Cao San Lin',color:'#ff6600'}
+];
+const heroEls=heroes.map((h,i)=>createEl('player',h.color,50+i*70,100,60,h.name));
+
+// Balls
+const balls=[];
+for(let i=0;i<5;i++){
+  const b=createEl('ball','#fff',Math.random()*window.innerWidth,Math.random()*window.innerHeight*0.5,40);
+  balls.push({el:b,x:parseFloat(b.style.left),y:parseFloat(b.style.bottom),dx:(Math.random()*6-3),dy:0});
+}
+
+// Ghosts
+const ghosts=[];
+for(let i=0;i<20;i++){
+  const g=createEl('ghost','rgba(255,255,255,0.2)',Math.random()*window.innerWidth,Math.random()*window.innerHeight*0.8,50);
+  ghosts.push({el:g,x:parseFloat(g.style.left),y:parseFloat(g.style.bottom),dx:(Math.random()*2-1),dy:(Math.random()*2-1)});
+}
+
+// Demon Slayers
+const demons=[];
+for(let i=0;i<2;i++){
+  demons.push(createEl('demon','red',i*100+200,200,50,'⚔️'));
+}
+
+// Bonk Dog & Snoop Dog
+const dogs=[
+  createEl('player','brown',100,300,60,'Bonk Dog'),
+  createEl('player','gray',300,300,60,'Snoop Dog')
+];
+
+// Bánh mì & iPhones
+const items=[];
+for(let i=0;i<15;i++){
+  items.push(createEl('item','orange',Math.random()*window.innerWidth,Math.random()*window.innerHeight*0.8,30,'🍞'));
+  items.push(createEl('item','silver',Math.random()*window.innerWidth,Math.random()*window.innerHeight*0.8,30,'📱'));
+}
+
+// Pets & blossom petals
+const pets=[];
+for(let i=0;i<30;i++){
+  pets.push(createEl('pet','pink',Math.random()*window.innerWidth,Math.random()*window.innerHeight*0.8,20,'🌸'));
+}
+
+// Physics + glowing passes + explosions
+function physics(){
+  balls.forEach(ball=>{
+    ball.x+=ball.dx; ball.y+=ball.dy; ball.dy+=0.3;
+    if(ball.y>window.innerHeight-40){ball.y=window.innerHeight-40; ball.dy=0;}
+    if(ball.x<0||ball.x>window.innerWidth-40) ball.dx*=-1;
+    ghosts.forEach(g=>{ if(Math.abs(ball.x-g.x)<20 && Math.abs(ball.y-g.y)<20){ ball.dx*=-1; ball.dy=-3; createExplosion(ball.x,ball.y); } });
+    ball.el.style.left=ball.x+'px';
+    ball.el.style.bottom=window.innerHeight-ball.y+'px';
+  });
+  ghosts.forEach(g=>{
+    g.x+=g.dx; g.y+=g.dy;
+    if(g.x<0||g.x>window.innerWidth-50) g.dx*=-1;
+    if(g.y<0||g.y>window.innerHeight-50) g.dy*=-1;
+    g.el.style.left=g.x+'px'; g.el.style.bottom=window.innerHeight-g.y+'px';
+  });
+  requestAnimationFrame(physics);
+}
+physics();
+
+// Explosion effect
+function createExplosion(x,y){
+  const e=createEl('explosion','gold',x,y,20); setTimeout(()=>e.remove(),300);
+}
+
+// Demon battle AI
+function demonAI(){
+  demons.forEach(d=>{
+    const dx=Math.random()*6-3; const dy=Math.random()*6-3;
+    d.style.left=parseFloat(d.style.left)+dx+'px';
+    d.style.bottom=parseFloat(d.style.bottom)+dy+'px';
+  });
+  requestAnimationFrame(demonAI);
+}
+demonAI();
+
+// Hero AI + super passes
+heroEls.forEach(h=>{
+  function ai(){
+    const hx=parseFloat(h.style.left);
+    const targetBall=balls.reduce((p,c)=>Math.abs(c.x-hx)<Math.abs(p.x-hx)?c:p);
+    if(targetBall.x<hx) h.style.left=`${hx-1}px`;
+    if(targetBall.x>hx) h.style.left=`${hx+1}px`;
+    // Super pass effect
+    if(Math.abs(hx-targetBall.x)<50){
+      targetBall.dx+=Math.random()*4-2; targetBall.dy=-5-Math.random()*2;
+      createExplosion(targetBall.x,targetBall.y);
+    }
+    requestAnimationFrame(ai);
+  }
+  ai();
+});
+
+// Combo boosts
+function comboBoost(){
+  score+=Math.floor(Math.random()*150);
+  balls.forEach(b=>b.dx*=1.05);
+  scoreboard.textContent=`Score: ${score}`;
+  setTimeout(comboBoost,2000);
+}
+comboBoost();
+
+// Keyboard multi-hero controls
+document.addEventListener('keydown',e=>{
+  heroEls.forEach(h=>{
+    if(e.key==='ArrowRight') h.style.left=parseFloat(h.style.left)+5+'px';
+    if(e.key==='ArrowLeft') h.style.left=parseFloat(h.style.left)-5+'px';
+    if(e.key==='ArrowUp') h.style.bottom=parseFloat(h.style.bottom)+5+'px';
+    if(e.key==='ArrowDown') h.style.bottom=parseFloat(h.style.bottom)-5+'px';
+  });
+});
+</script>
+</body>
+</html>

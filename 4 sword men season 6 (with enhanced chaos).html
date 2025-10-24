@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Metro Chaos Football & Math Ultimate Plus</title>
+<style>
+body, html {margin:0; padding:0; overflow:hidden; font-family:Arial,sans-serif; background:#000; color:#fff;}
+.metro-scene {position:relative; width:100vw; height:100vh; overflow:hidden; background-size:cover; background-position:center; transition: background 2s;}
+.train {position:absolute; bottom:10%; width:400px; height:150px; background:linear-gradient(90deg,#555,#999); border-radius:20px; animation: trainMove 5s linear infinite;}
+@keyframes trainMove {0%{left:-400px;}100%{left:100vw;}}
+.player {position:absolute; width:80px; height:80px; border-radius:50%; display:flex; align-items:center; justify-content:center; font-weight:bold; font-size:14px; color:#000; text-align:center;}
+.ronaldo {background:#f4e842; bottom:15%; left:10%;}
+.messi {background:#42f4c1; bottom:15%; left:30%;}
+.mbappe {background:#f44141; bottom:15%; left:50%;}
+.einstein {background:#fff; color:#000; bottom:15%; left:70%;}
+.ball {position:absolute; width:40px; height:40px; background:#fff; border-radius:50%; box-shadow:0 0 10px #fff;}
+.pass {position:absolute; width:4px; height:4px; background:yellow; border-radius:50%; pointer-events:none;}
+.goal {position:absolute; width:60px; height:60px; background:rgba(0,255,0,0.3); border:2px solid lime; border-radius:10px;}
+.speed-control {position:absolute; top:5%; right:5%; background:rgba(0,0,0,0.5); padding:10px; border-radius:10px;}
+.speed-control input {width:100px;}
+.scoreboard {position:absolute; top:5%; left:5%; font-size:20px;}
+.cheer {position:absolute; top:0; left:0; width:100%; height:100%; display:flex; align-items:center; justify-content:center; font-size:50px; color:yellow; opacity:0; pointer-events:none; animation:cheerAnim 1s ease;}
+@keyframes cheerAnim {0%{opacity:0;}50%{opacity:1;}100%{opacity:0;}}
+</style>
+</head>
+<body>
+<div class="metro-scene" id="metroScene">
+  <div class="train"></div>
+  <div class="player ronaldo">Ronaldo ⚽</div>
+  <div class="player messi">Messi ⚽</div>
+  <div class="player mbappe">Mbappé ⚽</div>
+  <div class="player einstein">Einstein 🧠</div>
+  <div class="speed-control">
+    <label>Speed (train/light-speed): </label>
+    <input type="range" id="speedRange" min="1" max="20" value="5">
+  </div>
+  <div class="scoreboard" id="scoreboard">Score: 0</div>
+  <div class="cheer" id="cheer">🎉 GOAL! 🎉</div>
+</div>
+
+<script>
+const metroScene=document.getElementById('metroScene');
+const train=document.querySelector('.train');
+const speedRange=document.getElementById('speedRange');
+const scoreboard=document.getElementById('scoreboard');
+const cheer=document.getElementById('cheer');
+const ronaldo=document.querySelector('.ronaldo');
+const messi=document.querySelector('.messi');
+const mbappe=document.querySelector('.mbappe');
+
+let score=0;
+
+// Metro backgrounds
+const backgrounds=[
+  'url(https://upload.wikimedia.org/wikipedia/commons/thumb/7/77/Sydney_Metro_station.jpg/1280px-Sydney_Metro_station.jpg)',
+  'url(https://upload.wikimedia.org/wikipedia/commons/0/0f/Hanoi_Metro.jpg)',
+  'url(https://upload.wikimedia.org/wikipedia/commons/2/2f/Tokyo_Metro.jpg)'
+];
+let currentBg=0;
+setInterval(()=>{
+  currentBg=(currentBg+1)%backgrounds.length;
+  metroScene.style.backgroundImage=backgrounds[currentBg];
+  updateGoals();
+},10000);
+
+// Train speed control
+speedRange.addEventListener('input',()=>{
+  const speed=speedRange.value;
+  train.style.animationDuration=`${6/speed}s`;
+});
+
+// Balls
+const balls=[];
+for(let i=0;i<5;i++){
+  const b=document.createElement('div');
+  b.className='ball';
+  b.style.left=Math.random()*window.innerWidth+'px';
+  b.style.bottom=Math.random()*window.innerHeight*0.5+'px';
+  metroScene.appendChild(b);
+  balls.push({el:b,x:parseFloat(b.style.left),y:parseFloat(b.style.bottom),dx:(Math.random()*6-3),dy:0});
+}
+
+// Goals
+const goals=[];
+function createGoal(x,y){
+  const g=document.createElement('div');
+  g.className='goal';
+  g.style.left=x+'px';
+  g.style.bottom=y+'px';
+  metroScene.appendChild(g);
+  goals.push({el:g,x,y});
+}
+function updateGoals(){
+  goals.forEach(g=>g.el.remove());
+  goals.length=0;
+  const positions=[
+    [50,window.innerHeight*0.8],[window.innerWidth-110,window.innerHeight*0.8],[window.innerWidth/2-30,window.innerHeight*0.8]
+  ];
+  positions.forEach(p=>createGoal(p[0],p[1]));
+}
+updateGoals();
+
+// Physics
+function ballPhysics(){
+  balls.forEach(ball=>{
+    ball.x+=ball.dx;
+    ball.y+=ball.dy;
+    ball.dy+=0.3;
+    if(ball.y>window.innerHeight*0.8){ball.y=window.innerHeight*0.8; ball.dy=0;}
+    if(ball.x<0 || ball.x>window.innerWidth-40) ball.dx*=-1;
+    // Check goals
+    goals.forEach(g=>{
+      if(ball.x+40>g.x && ball.x<g.x+60 && ball.y+40>g.y && ball.y<g.y+60){
+        score+=50;
+        scoreboard.textContent=`Score: ${score}`;
+        cheer.style.opacity=1;
+        setTimeout(()=>cheer.style.opacity=0,1000);
+        ball.dx*=-1;
+        ball.dy=-5;
+      }
+    });
+    ball.el.style.left=ball.x+'px';
+    ball.el.style.bottom=window.innerHeight-ball.y+'px';
+  });
+  requestAnimationFrame(ballPhysics);
+}
+ballPhysics();
+
+// Einstein math combo
+function mathCombo(){
+  let combo=Math.floor(Math.random()*3)+1;
+  for(let i=0;i<combo;i++){
+    setTimeout(()=>{
+      score+=10*(i+1);
+      balls.forEach(b=>b.dx*=1.05);
+      scoreboard.textContent=`Score: ${score}`;
+    },i*400);
+  }
+  setTimeout(mathCombo,3000);
+}
+mathCombo();
+
+// AI players with teamwork + passes
+function playerAI(player,speed,power){
+  const px=parseFloat(player.style.left);
+  const targetBall=balls.reduce((prev,curr)=>Math.abs(curr.x-px)<Math.abs(prev.x-px)?curr:prev);
+  if(targetBall.x<px) player.style.left=`${px-speed}px`;
+  if(targetBall.x>px) player.style.left=`${px+speed}px`;
+  // Kick if near
+  if(Math.abs(px-targetBall.x)<50){
+    targetBall.dx+=power;
+    targetBall.dy=-5-Math.random()*3;
+    score+=1;
+    scoreboard.textContent=`Score: ${score}`;
+    // Animated pass effect to nearest teammate
+    const teammates=[ronaldo,messi,mbappe].filter(p=>p!==player);
+    const teammate=teammates[Math.floor(Math.random()*teammates.length)];
+    const pass=document.createElement('div');
+    pass.className='pass';
+    pass.style.left=px+40+'px';
+    pass.style.bottom=window.innerHeight-parseFloat(player.style.bottom)+'px';
+    metroScene.appendChild(pass);
+    const tX=parseFloat(teammate.style.left)+40;
+    const tY=window.innerHeight-parseFloat(teammate.style.bottom);
+    let passX=parseFloat(pass.style.left);
+    let passY=parseFloat(pass.style.bottom);
+    const passInterval=setInterval(()=>{
+      passX+=(tX-passX)/10;
+      passY+=(tY-passY)/10;
+      pass.style.left=passX+'px';
+      pass.style.bottom=passY+'px';
+      if(Math.abs(passX-tX)<5 && Math.abs(passY-tY)<5){ clearInterval(passInterval); pass.remove(); score+=5; scoreboard.textContent=`Score: ${score}`;}
+    },20);
+  }
+  requestAnimationFrame(()=>playerAI(player,speed,power));
+}
+playerAI(ronaldo,4,4);
+playerAI(messi,3.5,3);
+playerAI(mbappe,5,5);
+
+// Keyboard controls
+document.addEventListener('keydown',(e)=>{
+  balls.forEach(ball=>{
+    if(e.key==='ArrowRight') ball.dx+=2;
+    if(e.key==='ArrowLeft') ball.dx-=2;
+    if(e.key==='ArrowUp') ball.dy=-5;
+  });
+});
+</script>
+</body>
+</html>

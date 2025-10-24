@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Infinite Math & Football Metro</title>
+<style>
+  body, html {
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    font-family: Arial, sans-serif;
+    background: #000;
+    color: #fff;
+  }
+  .metro-scene {
+    position: relative;
+    width: 100vw;
+    height: 100vh;
+    overflow: hidden;
+    background-size: cover;
+    transition: background 2s;
+  }
+  .train {
+    position: absolute;
+    bottom: 10%;
+    width: 400px;
+    height: 150px;
+    background: linear-gradient(90deg, #555, #999);
+    border-radius: 20px;
+    animation: trainMove 5s linear infinite;
+  }
+  @keyframes trainMove {
+    0% { left: -400px; }
+    100% { left: 100vw; }
+  }
+  .player {
+    position: absolute;
+    width: 80px;
+    height: 80px;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-weight: bold;
+    font-size: 14px;
+    color: #000;
+  }
+  .ronaldo { background: #f4e842; left: 10%; bottom: 15%; }
+  .messi { background: #42f4c1; left: 30%; bottom: 15%; }
+  .mbappe { background: #f44141; left: 50%; bottom: 15%; }
+  .einstein { background: #fff; color: #000; left: 70%; bottom: 15%; }
+
+  .game-area {
+    position: absolute;
+    top: 10%;
+    width: 100%;
+    display: flex;
+    justify-content: space-around;
+  }
+  .game {
+    width: 150px;
+    height: 150px;
+    background: rgba(255,255,255,0.1);
+    border-radius: 10px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 16px;
+    animation: pulse 1.5s infinite alternate;
+  }
+  @keyframes pulse {
+    0% { transform: scale(1); opacity: 0.8; }
+    100% { transform: scale(1.1); opacity: 1; }
+  }
+  .speed-control {
+    position: absolute;
+    top: 5%;
+    right: 5%;
+    background: rgba(0,0,0,0.5);
+    padding: 10px;
+    border-radius: 10px;
+  }
+  .speed-control input {
+    width: 100px;
+  }
+</style>
+</head>
+<body>
+<div class="metro-scene" id="metroScene">
+  <div class="train"></div>
+  <div class="player ronaldo">Ronaldo ⚽</div>
+  <div class="player messi">Messi ⚽</div>
+  <div class="player mbappe">Mbappé ⚽</div>
+  <div class="player einstein">Einstein 🧠</div>
+
+  <div class="game-area">
+    <div class="game" id="mathGame">Math Game</div>
+    <div class="game" id="footballGame">Football Game</div>
+  </div>
+
+  <div class="speed-control">
+    <label>Speed (train/light-speed): </label>
+    <input type="range" id="speedRange" min="1" max="20" value="5">
+  </div>
+</div>
+
+<script>
+  const metroScene = document.getElementById('metroScene');
+  const train = document.querySelector('.train');
+  const speedRange = document.getElementById('speedRange');
+
+  // Backgrounds for different metros
+  const backgrounds = [
+    'url(https://upload.wikimedia.org/wikipedia/commons/thumb/7/77/Sydney_Metro_station.jpg/1280px-Sydney_Metro_station.jpg)',
+    'url(https://upload.wikimedia.org/wikipedia/commons/0/0f/Hanoi_Metro.jpg)',
+    'url(https://upload.wikimedia.org/wikipedia/commons/2/2f/Tokyo_Metro.jpg)'
+  ];
+  let currentBg = 0;
+
+  setInterval(() => {
+    currentBg = (currentBg + 1) % backgrounds.length;
+    metroScene.style.backgroundImage = backgrounds[currentBg];
+  }, 10000); // change every 10s
+
+  // Train speed control (simulate light-speed)
+  speedRange.addEventListener('input', () => {
+    const speed = speedRange.value;
+    train.style.animationDuration = `${6 / speed}s`;
+  });
+
+  // Infinite math game
+  function mathGame() {
+    const mathDiv = document.getElementById('mathGame');
+    const a = Math.floor(Math.random() * 100);
+    const b = Math.floor(Math.random() * 100);
+    mathDiv.textContent = `${a} + ${b} = ?`;
+    setTimeout(mathGame, 1500);
+  }
+  mathGame();
+
+  // Infinite football game (simple animation)
+  const footballGame = document.getElementById('footballGame');
+  let ballPosition = 0;
+  let direction = 1;
+  function footballAnim() {
+    ballPosition += 10 * direction;
+    if(ballPosition > 120 || ballPosition < 0) direction *= -1;
+    footballGame.style.transform = `translateX(${ballPosition}px)`;
+    requestAnimationFrame(footballAnim);
+  }
+  footballAnim();
+</script>
+</body>
+</html>

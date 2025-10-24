@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Multiplayer Rooftop Parkour</title>
+<style>
+body, html {margin:0;padding:0;overflow:hidden;background:linear-gradient(to top, #87ceeb, #ffffff);}
+.sky {position:absolute;top:0;left:0;width:100vw;height:100vh;overflow:hidden;}
+.skyscraper {position:absolute;width:100px;background:#555;bottom:0;}
+.rooftop {position:absolute;width:100%;height:10px;background:#333;}
+.player{position:absolute;display:flex;align-items:center;justify-content:center;
+  text-align:center;font-weight:bold;border-radius:50%;transition:transform 0.1s;
+  width:60px;height:60px;color:#000;}
+.goal-rooftop {background:gold !important;box-shadow:0 0 20px yellow;}
+.firework {
+  position:absolute;border-radius:50%;width:5px;height:5px;opacity:0.9;
+}
+</style>
+</head>
+<body>
+<div class="sky" id="sky"></div>
+<script>
+/*
+Ronaldo (yellow) → Arrow keys + Space (move + jump)
+
+Messi (cyan) → WASD + F (move + jump)
+
+Mbappé (red) → IJKL + O (move + jump)
+
+Einstein (white) → TFGH + R (move + jump)
+*/
+const sky = document.getElementById('sky');
+
+// Build skyscrapers
+const skyscrapers = [];
+for(let i=0;i<10;i++){
+  const h = Math.random()*300+200;
+  const s = document.createElement('div');
+  s.className = 'skyscraper';
+  s.style.height = h+'px';
+  s.style.left = i*150+'px';
+  sky.appendChild(s);
+
+  const roof = document.createElement('div');
+  roof.className = 'rooftop';
+  roof.style.bottom = h+'px';
+  s.appendChild(roof);
+
+  skyscrapers.push({el:s,height:h,left:i*150,width:100});
+}
+
+// Golden goal rooftop
+const goalSkyscraper = skyscrapers[Math.floor(Math.random()*skyscrapers.length)];
+goalSkyscraper.el.querySelector('.rooftop').classList.add('goal-rooftop');
+
+// Fireworks
+function triggerFireworks(x,y){
+  for(let i=0;i<30;i++){
+    const fw = document.createElement('div');
+    fw.className='firework';
+    fw.style.left = x+'px';
+    fw.style.bottom = y+'px';
+    fw.style.background = `hsl(${Math.random()*360},100%,50%)`;
+    sky.appendChild(fw);
+    let angle = Math.random()*2*Math.PI;
+    let speed = Math.random()*4+2;
+    let vx = Math.cos(angle)*speed;
+    let vy = Math.sin(angle)*speed;
+    let life = 60;
+    function animate(){
+      if(life--<=0){fw.remove();return;}
+      x+=vx; y+=vy; vy-=0.05;
+      fw.style.left=x+'px';
+      fw.style.bottom=y+'px';
+      requestAnimationFrame(animate);
+    }
+    animate();
+  }
+}
+
+// Players
+const playerConfigs = [
+  {name:'Ronaldo',color:'yellow',keys:{left:'ArrowLeft',right:'ArrowRight',jump:' '}},
+  {name:'Messi',color:'cyan',keys:{left:'a',right:'d',jump:'f',up:'w'}},
+  {name:'Mbappé',color:'red',keys:{left:'j',right:'l',jump:'o',up:'i'}},
+  {name:'Einstein',color:'white',keys:{left:'f',right:'h',jump:'r',up:'t'}}
+];
+
+const players = playerConfigs.map((cfg,i)=>{
+  const p = document.createElement('div');
+  p.className='player';
+  p.style.background=cfg.color;
+  p.innerText=cfg.name;
+  p.style.left = (100+i*120)+'px';
+  p.style.bottom = '400px';
+  sky.appendChild(p);
+  return {cfg:cfg,el:p,x:100+i*120,y:400,vx:0,vy:0,onGround:false};
+});
+
+let keys={};
+document.addEventListener('keydown',e=>keys[e.key.toLowerCase()]=true);
+document.addEventListener('keyup',e=>keys[e.key.toLowerCase()]=false);
+
+// Physics
+function updatePlayers(){
+  players.forEach(p=>{
+    const k = p.cfg.keys;
+
+    // Movement
+    if(keys[k.left]) p.vx=-3;
+    else if(keys[k.right]) p.vx=3;
+    else p.vx=0;
+
+    // Jump
+    if(keys[k.jump] && p.onGround){ p.vy=12; p.onGround=false; }
+
+    // Gravity
+    p.vy -=0.5;
+
+    // Update pos
+    p.x += p.vx;
+    p.y += p.vy;
+
+    // Rooftop collision
+    p.onGround=false;
+    skyscrapers.forEach(sk=>{
+      if(p.x>sk.left && p.x<sk.left+sk.width && p.y<=sk.height+70 && p.y>=sk.height+50 && p.vy<=0){
+        p.y=sk.height+70;
+        p.vy=0;
+        p.onGround=true;
+        if(sk===goalSkyscraper){ triggerFireworks(p.x,p.y+30); }
+      }
+    });
+
+    // Respawn if fall
+    if(p.y<0){ p.x=100; p.y=400; p.vy=0; }
+
+    // Apply CSS
+    p.el.style.left=p.x+'px';
+    p.el.style.bottom=p.y+'px';
+  });
+  requestAnimationFrame(updatePlayers);
+}
+updatePlayers();
+</script>
+</body>
+</html>
